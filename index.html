@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cream OS - Vue Edition</title>
+    <!-- 1. 引入 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/vars.css">
+    <link rel="stylesheet" href="css/layout.css">
+    <link rel="stylesheet" href="css/components.css">
+    <!-- 2. 引入 Vue CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- 动态主题 -->
+    <style id="theme-font-style"></style>
+    <style id="theme-global-style"></style>
+</head>
+<body>
+
+    <div id="app" class="os-container" :style="containerStyle" @dblclick="triggerUpload('wallpaper')">
+        
+        <!-- 隐藏的文件上传 Input -->
+        <input type="file" ref="fileAvatar" hidden accept="image/*" @change="(e) => handleFileChange(e, 'avatar')">
+        <input type="file" ref="filePhoto" hidden accept="image/*" @change="(e) => handleFileChange(e, 'photo')">
+        <input type="file" ref="fileLive" hidden accept="image/*" @change="(e) => handleFileChange(e, 'live')">
+        <input type="file" ref="fileMusic" hidden accept="image/*" @change="(e) => handleFileChange(e, 'music')">
+        <input type="file" ref="fileWallpaper" hidden accept="image/*" @change="(e) => handleFileChange(e, 'wallpaper')">
+        <input type="file" ref="fileImportTheme" hidden accept=".json" @change="importTheme">
+        <input type="file" ref="fileAppIcon" hidden accept="image/*" @change="(e) => handleFileChange(e, 'appIcon')">
+        <input type="file" ref="fileCharacterCard" hidden accept=".json,.png" @change="importCharacterCard">
+        <input type="file" ref="fileCharacterAvatar" hidden accept="image/*" @change="(e) => handleFileChange(e, 'characterAvatar')">
+        <input type="file" ref="fileChatBg" hidden accept="image/*" @change="(e) => { const file = e.target.files[0]; if (file) { const reader = new FileReader(); reader.onload = (evt) => { currentChatSettings.chatBg = evt.target.result; }; reader.readAsDataURL(file); } }">
+
+        <!-- 状态栏 -->
+        <div class="status-bar" v-if="themeSettings.showStatusBar" :style="{ color: themeSettings.fontColor }">
+            <span>{{ currentTime }}</span>
+            <div style="display:flex; gap:6px;">
+                <i class="ri-signal-tower-fill"></i>
+                <i class="ri-wifi-fill"></i>
+                <i class="ri-battery-fill"></i>
+            </div>
+        </div>
+
+        <div class="slider-container" ref="sliderRef">
+            
+            <!-- ====== PAGE 1 ====== -->
+            <div class="page" id="page1">
+                
+                <div class="w-header">
+                    <div class="header-left">
+                        <div class="time-big">{{ currentTime }}</div>
+                        <div class="date-text">{{ currentDate }}</div>
+                        <div class="weather-pill"><i class="ri-sun-foggy-line"></i> 5°C Cozy</div>
+                    </div>
+                    <div class="header-right">
+                        <!-- 动态绑定头像 -->
+                        <div class="user-avatar" :style="{ backgroundImage: `url(${images.avatar})` }" @click="triggerUpload('avatar')"></div>
+                        <div class="user-info-box">
+                            <div class="user-name" @click="editName">{{ user.name }}</div>
+                            <div class="user-bio" @click="editBio">{{ user.bio }}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 音乐 -->
+                <div class="card w-music" :style="{ backgroundImage: `url(${images.music})` }" @click="triggerUpload('music')">
+                    <div class="music-info">
+                        <div class="disk"><i class="ri-disc-line"></i></div>
+                        <div>
+                            <div style="font-family:'Georgia'; font-style:italic; font-size:14px;">Daily Mix</div>
+                            <div style="font-size:10px; opacity:0.8;">K-Indie & Chill</div>
+                        </div>
+                    </div>
+                    <i class="ri-play-fill" style="font-size:24px;"></i>
+                </div>
+
+                <!-- 照片墙 -->
+                <div class="card w-photo" @click="triggerUpload('photo')">
+                    <div class="photo-inner" :style="{ backgroundImage: `url(${images.photo})` }"></div>
+                </div>
+
+                <!-- App 快捷入口 -->
+                <div v-for="app in apps.slice(0, 2)" :key="app.id" class="card app-card" @click="openApp(app.id, app.name)">
+                    <div class="icon-sq" :class="app.styleClass" :style="app.iconStyle"><i :class="app.icon"></i></div>
+                    <span class="app-text-bold">{{ app.name }}</span>
+                </div>
+            </div>
+
+            <!-- ====== PAGE 2 ====== -->
+            <div class="page" id="page2">
+                
+                <!-- 直播卡 -->
+                <div class="card w-live" @click="triggerUpload('live')">
+                    <div class="live-tag"># VLOG</div>
+                    <div class="live-img" :style="{ backgroundImage: `url(${images.live})` }"></div>
+                </div>
+
+                <!-- 备忘录 (v-for) -->
+                <div class="card w-memo">
+                    <div class="memo-header">
+                        <span class="memo-title">To Do List</span>
+                        <i class="ri-pushpin-2-fill" style="color:#D4C4B5;"></i>
+                    </div>
+                    <div class="memo-list">
+                        <div class="memo-item" 
+                             v-for="(memo, index) in memos" 
+                             :key="index"
+                             :class="{ done: memo.done }" 
+                             @click="toggleMemo(index)">
+                            <div class="memo-check"><i class="ri-check-fill"></i></div>
+                            <span class="memo-text">{{ memo.text }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- App 矩阵 -->
+                <div v-for="app in apps.slice(2)" :key="app.id" class="app-grid-item" @click="openApp(app.id, app.name)">
+                    <div class="ag-icon" :class="app.styleClass" :style="app.iconStyle"><i :class="app.icon"></i></div>
+                    <span class="ag-text">{{ app.name }}</span>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- 底部 Dock -->
+        <div class="dock-bar">
+            <div v-for="app in dockApps" :key="app.id" class="dock-btn" @click="openApp(app.id, app.name)">
+                <div :style="app.iconStyle" class="dock-icon-wrapper"><i :class="app.icon"></i></div>
+            </div>
+        </div>
+
+        <!-- App 页面容器 (根据 currentApp 显示) -->
+        
+        <!-- 通用 App 容器 -->
+        <div v-if="currentApp" class="app-layer" :class="{ open: currentApp }">
+             <div class="nav-header">
+                <i class="ri-arrow-left-s-line" @click="closeApp"></i>
+                <span class="nav-title">{{ currentAppTitle }}</span>
+            </div>
+            
+            <!-- 实际 App 内容 -->
+            <div class="app-body-container">
+                <!-- 1. AI 聊天 -->
+                <div v-if="currentApp === 'chat'" class="app-body"><p style="color:#888;">OpenAI 对接开发中...</p></div>
+                
+                <!-- QQ App -->
+                <div v-if="currentApp === 'qq'" class="app-body" style="padding: 0; background: #fafafa;">
+                    <!-- 聊天详情页 -->
+                    <div v-if="currentChatId" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #fff; z-index: 20; display: flex; flex-direction: column;">
+                        <!-- 新增：角色详情弹窗 -->
+                        <div v-if="showCharacterSheet" class="modal-overlay" @click.self="showCharacterSheet = false">
+                            <div class="modal-content">
+                                <h3 style="margin-top:0;">角色详情</h3>
+                                <div v-if="currentCharacterForSheet">
+                                    <p><strong>姓名:</strong> {{ currentCharacterForSheet.name }}</p>
+                                    <p><strong>人设:</strong> {{ currentCharacterForSheet.characterData?.description || '暂无描述' }}</p>
+                                    <p><strong>开场白:</strong> {{ currentCharacterForSheet.characterData?.first_mes || '暂无' }}</p>
+                                    <div>
+                                        <strong>世界书:</strong>
+                                        <pre style="white-space: pre-wrap; background: #f5f5f5; padding: 10px; border-radius: 8px; max-height: 200px; overflow-y: auto;">{{ JSON.stringify(currentCharacterForSheet.characterData?.character_book, null, 2) || '暂无世界书信息' }}</pre>
+                                    </div>
+                                </div>
+                                <button @click="showCharacterSheet = false" style="margin-top: 20px; width: 100%; padding: 10px; background: #000; color: #fff; border: none; border-radius: 8px;">关闭</button>
+                            </div>
+                        </div>
+
+                        <div style="height: 50px; display: flex; align-items: center; justify-content: space-between; padding: 0 15px; border-bottom: 1px solid #eee; flex-shrink: 0;">
+                            <div style="display: flex; align-items: center; gap: 15px;">
+                                <i class="ri-arrow-left-line" @click="backToList" style="font-size: 24px; cursor: pointer;"></i>
+                                <span style="font-weight: 600;">{{ qqChats.find(c => c.id === currentChatId)?.name }}</span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 15px;">
+                                <!-- 状态栏按钮 - 对所有聊天显示 -->
+                                <i class="ri-emotion-happy-line" @click="currentChatSettings.statusBar = !currentChatSettings.statusBar" style="font-size: 22px; cursor: pointer; transition: all 0.2s;" :style="{ color: currentChatSettings.statusBar ? '#000' : '#ccc' }"></i>
+                                <i class="ri-settings-3-line" @click="showChatSettings = true" style="font-size: 22px; cursor: pointer;"></i>
+                            </div>
+                        </div>
+                        
+                        <!-- 角色状态栏 -->
+                        <transition name="status-collapse">
+                            <div v-if="currentChatSettings.statusBar" class="character-status-bar">
+                                <!-- 基础信息栏 -->
+                                <div class="status-basic-info">
+                                    <div class="status-info-item"><i class="ri-time-line"></i> {{ currentTime }}</div>
+                                    <div class="status-divider"></div>
+                                    <div class="status-info-item"><i class="ri-map-pin-line"></i> 街角咖啡馆</div>
+                                    <div class="status-divider"></div>
+                                    <div class="status-info-item"><i class="ri-cloudy-line"></i> 小雨</div>
+                                </div>
+                                
+                                <!-- 状态描述区 -->
+                                <div class="status-description">
+                                    <div class="status-desc-content">
+                                        <div class="status-desc-icon"><i class="ri-user-smile-line"></i></div>
+                                        <div class="status-desc-text">指尖轻敲咖啡杯沿，目光落在窗外的雨丝上</div>
+                                    </div>
+                                </div>
+                                
+                                <!-- 内心想法区 -->
+                                <div class="status-thoughts">
+                                    <div class="status-thought-item">
+                                        <div class="status-thought-label">碎碎念</div>
+                                        <div class="status-thought-content">她刚才笑的时候眼睛弯起来好可爱，我要不要说出来？</div>
+                                    </div>
+                                    <div class="status-thought-item">
+                                        <div class="status-thought-label">小心思</div>
+                                        <div class="status-thought-content">希望她别发现我紧张到杯子都拿不稳了…</div>
+                                    </div>
+                                </div>
+                                
+                                <!-- 关系进展面板 -->
+                                <div class="status-relationship">
+                                    <div class="status-rel-header">
+                                        <div class="status-rel-label">好感度</div>
+                                        <div class="status-rel-value">72%</div>
+                                    </div>
+                                    <div class="status-rel-bar">
+                                        <div class="status-rel-fill" style="width: 72%;"></div>
+                                    </div>
+                                    <div class="status-rel-tag">暧昧拉扯（解锁「分享耳机」互动）</div>
+                                </div>
+                            </div>
+                        </transition>
+                        
+                        <div ref="chatMessagesContainer" style="flex: 1; overflow-y: auto; padding: 15px;" @scroll="handleChatScroll">
+                            <!-- 消息渲染 - 添加头像 -->
+                            <div v-for="(msg, idx) in chatMessages[currentChatId]" :key="idx" :style="{ display: 'flex', flexDirection: msg.isUser ? 'row-reverse' : 'row', alignItems: 'flex-end', gap: '8px', marginBottom: '15px' }">
+                                <!-- 头像 -->
+                                <div :style="{ 
+                                    width: '36px', 
+                                    height: '36px', 
+                                    borderRadius: '50%', 
+                                    backgroundSize: 'cover',
+                                    backgroundPosition: 'center',
+                                    flexShrink: '0',
+                                    backgroundImage: msg.isUser ? (images.avatar ? `url(${images.avatar})` : 'none') : (qqChats.find(c => c.id === currentChatId)?.avatar ? `url(${qqChats.find(c => c.id === currentChatId).avatar})` : 'none'),
+                                    background: msg.isUser ? (images.avatar ? 'transparent' : '#333') : (qqChats.find(c => c.id === currentChatId)?.avatar ? 'transparent' : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)')
+                                }"></div>
+                                
+                                <!-- 消息气泡 -->
+                                <div v-if="msg.isTyping" :style="{ padding: '10px 15px', borderRadius: '12px', background: '#f0f0f0', color: '#333' }">
+                                    <div class="typing-indicator"><span></span><span></span><span></span></div>
+                                </div>
+                                <div v-else 
+                                     class="chat-bubble"
+                                     @click="handleBubbleClick(msg, idx)"
+                                     @touchstart="handleBubbleTouchStart(msg, idx, $event)"
+                                     @touchend="handleBubbleTouchEnd"
+                                     @contextmenu.prevent="showMessageMenu(msg, idx, $event)"
+                                     :style="{ 
+                                         maxWidth: '70%', 
+                                         padding: '10px 15px', 
+                                         borderRadius: msg.isUser ? '18px 18px 4px 18px' : '18px 18px 18px 4px', 
+                                         background: msg.isUser ? currentChatSettings.userBubbleColor : currentChatSettings.aiBubbleColor, 
+                                         color: msg.isUser ? currentChatSettings.userTextColor : currentChatSettings.aiTextColor, 
+                                         overflowWrap: 'break-word', 
+                                         cursor: 'pointer',
+                                         position: 'relative',
+                                         whiteSpace: 'pre-wrap'
+                                     }">
+                                    {{ msg.content }}
+                                    <div v-if="msg.time" style="font-size: 10px; opacity: 0.6; margin-top: 4px;">{{ msg.time }}</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 消息长按菜单 -->
+                        <div v-if="showBubbleMenu" class="bubble-menu" :style="{ top: bubbleMenuPos.y + 'px', left: bubbleMenuPos.x + 'px' }" @click.stop>
+                            <div class="bubble-menu-item" @click="copyMessage"><i class="ri-file-copy-line"></i> 复制</div>
+                            <div class="bubble-menu-item" @click="collectCurrentMessage"><i class="ri-star-line"></i> 收藏</div>
+                            <div v-if="selectedMessage?.isUser" class="bubble-menu-item danger" @click="deleteMessage"><i class="ri-delete-bin-line"></i> 删除</div>
+                        </div>
+                        
+                        <!-- 底部输入区 -->
+                        <div style="padding: 10px; border-top: 1px solid #eee; flex-shrink: 0;">
+                            <div style="display: flex; align-items: flex-end; gap: 8px;">
+                                <!-- 加号扩展按钮 -->
+                                <div style="position: relative;">
+                                    <button @click="showInputExtMenu = !showInputExtMenu" class="input-action-btn">
+                                        <i class="ri-add-circle-line" style="font-size: 24px;"></i>
+                                    </button>
+                                    <!-- 扩展菜单 -->
+                                    <transition name="input-menu">
+                                        <div v-if="showInputExtMenu" class="input-ext-menu">
+                                            <div class="input-ext-item" @click="handleExtAction('image')">
+                                                <div class="input-ext-icon" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);"><i class="ri-image-line"></i></div>
+                                                <span>图片</span>
+                                            </div>
+                                            <div class="input-ext-item" @click="handleExtAction('file')">
+                                                <div class="input-ext-icon" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);"><i class="ri-file-line"></i></div>
+                                                <span>文件</span>
+                                            </div>
+                                            <div class="input-ext-item" @click="handleExtAction('voice')">
+                                                <div class="input-ext-icon" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);"><i class="ri-mic-line"></i></div>
+                                                <span>语音</span>
+                                            </div>
+                                        </div>
+                                    </transition>
+                                </div>
+                                
+                                <!-- 输入框 -->
+                                <textarea 
+                                    ref="messageInput"
+                                    v-model="newMessage" 
+                                    @keydown.enter.exact="handleEnterSend"
+                                    placeholder="输入消息..." 
+                                    class="chat-input"
+                                    rows="1"
+                                    style="flex: 1; max-height: 100px; padding: 10px 12px; border: 1px solid #eee; border-radius: 20px; outline: none; resize: none; font-size: 14px; line-height: 1.5; font-family: inherit;">
+                                </textarea>
+                                
+                                <!-- 表情按钮 -->
+                                <button @click="showEmojiPicker = !showEmojiPicker" class="input-action-btn">
+                                    <i class="ri-emotion-line" style="font-size: 24px;"></i>
+                                </button>
+                                
+                                <!-- 发送按钮 -->
+                                <button @click="sendMessage" class="send-btn">
+                                    <i class="ri-send-plane-fill"></i>
+                                </button>
+                            </div>
+                            
+                            <!-- 表情选择器 -->
+                            <transition name="emoji-picker">
+                                <div v-if="showEmojiPicker" class="emoji-picker">
+                                    <div v-for="emoji in commonEmojis" :key="emoji" @click="insertEmoji(emoji)" class="emoji-item">{{ emoji }}</div>
+                                </div>
+                            </transition>
+                        </div>
+                    </div>
+
+                    <!-- 朋友圈发布弹窗 -->
+                    <div v-if="showMomentComposer" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 30; display: flex; align-items: center; justify-content: center;" @click.self="showMomentComposer = false">
+                        <div style="background: #fff; width: 90%; max-width: 400px; border-radius: 16px; padding: 20px;">
+                            <h3 style="margin: 0 0 15px 0; font-size: 16px;">发布朋友圈</h3>
+                            <textarea v-model="newMomentContent" placeholder="分享新鲜事..." style="width: 100%; height: 120px; padding: 12px; border: 1px solid #eee; border-radius: 12px; resize: none; outline: none; font-size: 14px; box-sizing: border-box;"></textarea>
+                            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                                <button @click="showMomentComposer = false" style="flex: 1; padding: 12px; background: #f0f0f0; border: none; border-radius: 12px; cursor: pointer;">取消</button>
+                                <button @click="publishMoment" style="flex: 1; padding: 12px; background: #000; color: #fff; border: none; border-radius: 12px; cursor: pointer;">发布</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 底部导航 -->
+                    <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 56px; background: #fff; display: flex; border-top: 1px solid #eee; z-index: 10;">
+                        <div @click="qqTab = 'chat'" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s;" :style="{ color: qqTab === 'chat' ? '#000' : '#999' }">
+                            <i class="ri-message-3-line" style="font-size: 22px;"></i>
+                            <span style="font-size: 10px; margin-top: 2px;">聊天</span>
+                        </div>
+                        <div @click="qqTab = 'moments'" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s;" :style="{ color: qqTab === 'moments' ? '#000' : '#999' }">
+                            <i class="ri-time-line" style="font-size: 22px;"></i>
+                            <span style="font-size: 10px; margin-top: 2px;">朋友圈</span>
+                        </div>
+                        <div @click="qqTab = 'profile'" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s;" :style="{ color: qqTab === 'profile' ? '#000' : '#999' }">
+                            <i class="ri-user-line" style="font-size: 22px;"></i>
+                            <span style="font-size: 10px; margin-top: 2px;">我的</span>
+                        </div>
+                    </div>
+
+                    <!-- 聊天列表 -->
+                    <div v-if="qqTab === 'chat' && !currentChatId" style="padding: 12px; padding-bottom: 68px; overflow-y: auto; height: 100%; will-change: transform; position: relative;">
+                        <!-- 浮动球形按钮 -->
+                        <div class="qq-fab-container">
+                            <div class="qq-fab" :class="{ active: showQQFabMenu }" @click="showQQFabMenu = !showQQFabMenu">
+                                <i class="ri-add-line" style="font-size: 24px; transition: transform 0.3s;" :style="{ transform: showQQFabMenu ? 'rotate(45deg)' : 'rotate(0deg)' }"></i>
+                            </div>
+                            <!-- 展开的选项 -->
+                            <transition name="fab-menu">
+                                <div v-if="showQQFabMenu" class="qq-fab-menu">
+                                    <div class="qq-fab-item" @click="handleFabAction('import')">
+                                        <div class="qq-fab-item-icon"><i class="ri-file-upload-line"></i></div>
+                                        <span class="qq-fab-item-label">导入角色卡</span>
+                                    </div>
+                                    <div class="qq-fab-item" @click="handleFabAction('create')">
+                                        <div class="qq-fab-item-icon"><i class="ri-user-add-line"></i></div>
+                                        <span class="qq-fab-item-label">创建角色</span>
+                                    </div>
+                                    <div class="qq-fab-item" @click="handleFabAction('group')">
+                                        <div class="qq-fab-item-icon"><i class="ri-group-line"></i></div>
+                                        <span class="qq-fab-item-label">创建群聊</span>
+                                    </div>
+                                </div>
+                            </transition>
+                        </div>
+                        
+                        <!-- 聊天列表项 -->
+                        <div v-for="chat in qqChats" :key="chat.id" @click="openQQChat(chat)" class="qq-chat-item">
+                            <div class="qq-chat-avatar" :style="chat.avatar ? { backgroundImage: `url(${chat.avatar})`, backgroundSize: 'cover' } : {}"></div>
+                            <div class="qq-chat-content">
+                                <div class="qq-chat-header">
+                                    <span class="qq-chat-name">{{ chat.name }}</span>
+                                    <span class="qq-chat-time">{{ chat.time }}</span>
+                                </div>
+                                <div class="qq-chat-preview">{{ chat.lastMessage }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 朋友圈 - 黑白韩系简洁风格 -->
+                    <div v-if="qqTab === 'moments'" style="padding-bottom: 68px; overflow-y: auto; height: 100%; background: #fff; will-change: transform;">
+                        <div style="padding: 20px 16px 16px; border-bottom: 1px solid #f0f0f0; display: flex; justify-content: space-between; align-items: center;">
+                            <h3 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.5px;">朋友圈</h3>
+                            <button @click="showMomentComposer = true" style="width: 36px; height: 36px; border-radius: 50%; background: #000; color: #fff; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform 0.2s;" @touchstart="$event.currentTarget.style.transform='scale(0.9)'" @touchend="$event.currentTarget.style.transform='scale(1)'">
+                                <i class="ri-add-line" style="font-size: 20px;"></i>
+                            </button>
+                        </div>
+                        <div v-for="moment in qqMoments" :key="moment.id" style="padding: 16px; border-bottom: 1px solid #f5f5f5;">
+                            <div style="display: flex; margin-bottom: 12px;">
+                                <div style="width: 42px; height: 42px; border-radius: 50%; background: #000; margin-right: 12px; flex-shrink: 0;" :style="moment.avatar ? { backgroundImage: `url(${moment.avatar})`, backgroundSize: 'cover' } : {}"></div>
+                                <div style="flex: 1;">
+                                    <div style="font-weight: 600; font-size: 15px; margin-bottom: 2px;">{{ moment.author }}</div>
+                                    <div style="font-size: 11px; color: #999;">{{ moment.time }}</div>
+                                </div>
+                            </div>
+                            <div style="font-size: 15px; line-height: 1.6; color: #333; margin-bottom: 12px; letter-spacing: -0.2px;">{{ moment.content }}</div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; color: #666; font-size: 13px;">
+                                <div style="display: flex; gap: 20px;">
+                                    <span style="display: flex; align-items: center; gap: 4px; cursor: pointer;"><i class="ri-heart-line"></i> {{ moment.likes }}</span>
+                                    <span style="display: flex; align-items: center; gap: 4px; cursor: pointer;"><i class="ri-chat-3-line"></i> {{ moment.comments }}</span>
+                                </div>
+                                <div v-if="!moment.isUser" style="display: flex; gap: 15px;">
+                                    <span @click.stop="editMoment(moment.id)" style="cursor: pointer; display: flex; align-items: center; gap: 4px;"><i class="ri-pencil-line"></i> 修改</span>
+                                    <span @click.stop="deleteMoment(moment.id)" style="cursor: pointer; display: flex; align-items: center; gap: 4px;"><i class="ri-delete-bin-line"></i> 删除</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 个人主页 -->
+                    <div v-if="qqTab === 'profile'" style="height: 100%; background: #fff; display: flex; flex-direction: column;">
+                        <!-- 主页内容 -->
+                        <div v-if="profileView === 'main'" style="padding: 20px 16px 68px; overflow-y: auto; flex: 1;">
+                            <div style="text-align: center; padding: 30px 0 20px;">
+                                <div style="width: 80px; height: 80px; border-radius: 50%; background: #000; margin: 0 auto 15px;" :style="{ backgroundImage: `url(${images.avatar})`, backgroundSize: 'cover' }"></div>
+                                <h3 style="margin: 0 0 5px 0; font-size: 18px; font-weight: 600;">{{ user.name }}</h3>
+                                <p style="color: #999; font-size: 13px; margin: 0;">{{ user.bio }}</p>
+                            </div>
+                            <div style="background: #fafafa; border-radius: 12px; padding: 4px; margin-top: 20px;">
+                                <div @click="profileView = 'collections'" style="padding: 14px 16px; cursor: pointer; display: flex; align-items: center; justify-content: space-between;"><span style="font-size: 15px;"><i class="ri-star-line" style="margin-right: 8px;"></i>我的收藏</span><i class="ri-arrow-right-s-line" style="color: #999;"></i></div>
+                                <div style="height: 1px; background: #f0f0f0; margin: 0 16px;"></div>
+                                <div @click="showPersonaManager = true" style="padding: 14px 16px; cursor: pointer; display: flex; align-items: center; justify-content: space-between;"><span style="font-size: 15px;"><i class="ri-user-settings-line" style="margin-right: 8px;"></i>人设管理</span><i class="ri-arrow-right-s-line" style="color: #999;"></i></div>
+                                <div style="height: 1px; background: #f0f0f0; margin: 0 16px;"></div>
+                                <div style="padding: 14px 16px; cursor: pointer; display: flex; align-items: center; justify-content: space-between;"><span style="font-size: 15px;"><i class="ri-settings-3-line" style="margin-right: 8px;"></i>设置</span><i class="ri-arrow-right-s-line" style="color: #999;"></i></div>
+                            </div>
+                        </div>
+
+                        <!-- 收藏页 -->
+                        <div v-if="profileView === 'collections'" style="display: flex; flex-direction: column; height: 100%;">
+                            <div style="height: 50px; display: flex; align-items: center; padding: 0 15px; border-bottom: 1px solid #eee; flex-shrink: 0;">
+                                <i class="ri-arrow-left-line" @click="profileView = 'main'" style="font-size: 24px; cursor: pointer; margin-right: 15px;"></i>
+                                <span style="font-weight: 600;">我的收藏</span>
+                            </div>
+                            <div style="flex: 1; overflow-y: auto; padding: 15px 15px 68px;">
+                                <div v-if="collectedMessages.length === 0" style="text-align: center; color: #999; padding-top: 50px;">
+                                    <p>还没有收藏任何消息</p>
+                                    <p style="font-size: 12px;">双击聊天气泡即可收藏</p>
+                                </div>
+                                <div v-for="msg in collectedMessages" :key="msg.id" style="background: #f7f7f7; padding: 12px; border-radius: 12px; margin-bottom: 12px;">
+                                    <p style="font-size: 14px; color: #333; margin: 0 0 8px 0; line-height: 1.5;">{{ msg.content }}</p>
+                                    <div style="font-size: 11px; color: #999; display: flex; justify-content: space-between;">
+                                        <span>来自: {{ msg.chatName }}</span>
+                                        <span>{{ msg.collectedAt }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 群聊创建弹窗 -->
+                    <div v-if="showGroupCreate" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 30; display: flex; align-items: center; justify-content: center;" @click.self="showGroupCreate = false">
+                        <div style="background: #fff; width: 90%; max-width: 400px; border-radius: 16px; padding: 20px; max-height: 80%; overflow-y: auto;">
+                            <h3 style="margin: 0 0 15px 0; font-size: 16px;">创建群聊</h3>
+                            <input v-model="newGroupName" placeholder="输入群聊名称" style="width: 100%; padding: 12px; border: 1px solid #eee; border-radius: 12px; outline: none; font-size: 14px; box-sizing: border-box; margin-bottom: 15px;">
+                            <div style="margin-bottom: 15px;">
+                                <div v-for="chat in qqChats.filter(c => !c.isGroup)" :key="chat.id" style="display: flex; align-items: center; padding: 10px; border-radius: 8px; cursor: pointer; margin-bottom: 8px;" :style="{ background: selectedChatsForGroup.includes(chat.id) ? '#f0f0f0' : 'transparent' }" @click="selectedChatsForGroup.includes(chat.id) ? selectedChatsForGroup.splice(selectedChatsForGroup.indexOf(chat.id), 1) : selectedChatsForGroup.push(chat.id)">
+                                    <div style="width: 40px; height: 40px; border-radius: 50%; background: #000; margin-right: 12px;"></div>
+                                    <span style="flex: 1; font-size: 14px;">{{ chat.name }}</span>
+                                    <i v-if="selectedChatsForGroup.includes(chat.id)" class="ri-checkbox-circle-fill" style="color: #000; font-size: 20px;"></i>
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 10px;">
+                                <button @click="showGroupCreate = false" style="flex: 1; padding: 12px; background: #f0f0f0; border: none; border-radius: 12px; cursor: pointer;">取消</button>
+                                <button @click="createGroupChat" style="flex: 1; padding: 12px; background: #000; color: #fff; border: none; border-radius: 12px; cursor: pointer;">创建</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 新增：创建选项弹窗 -->
+                    <div v-if="showAddOptionsModal" class="modal-overlay" @click.self="showAddOptionsModal = false">
+                        <div class="modal-content" style="padding: 15px; background: transparent; box-shadow: none; display: flex; flex-direction: column; align-items: center; gap: 15px;">
+                            <!-- 创建角色按钮 -->
+                            <div @click="openCharacterCreator" style="text-align: center; color: #fff;">
+                                <div style="width: 54px; height: 54px; border-radius: 12px; background: rgba(0,0,0,0.7); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; margin-bottom: 5px; cursor: pointer;">
+                                    <i class="ri-user-add-line" style="font-size: 24px;"></i>
+                                </div>
+                                <span style="font-size: 12px; text-shadow: 1px 1px 2px rgba(0,0,0,0.5);">创建角色</span>
+                            </div>
+                            <!-- 关闭按钮 -->
+                            <div @click="showAddOptionsModal = false" style="width: 48px; height: 48px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; margin-top: 20px; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.1);">
+                                <i class="ri-close-line" style="font-size: 24px; color: #000;"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 新增：角色创建弹窗 -->
+                    <div v-if="showCharacterCreator" class="modal-overlay" @click.self="showCharacterCreator = false">
+                        <div class="modal-content" style="max-height: 80%; overflow-y: auto;">
+                            <h3 style="margin-top:0;">创建新角色</h3>
+                            <div class="form-group-content" style="padding:0;">
+                                <input v-model="newCharacter.name" placeholder="角色姓名" class="form-input" style="margin-bottom: 10px;">
+                                <textarea v-model="newCharacter.description" placeholder="角色人设（例如：一个活泼开朗的少女）" class="form-textarea" style="margin-bottom: 10px; height: 80px;"></textarea>
+                                
+                                <!-- 主开场白 -->
+                                <p style="font-size: 13px; color: #666; margin: 10px 0 5px 0;">主开场白</p>
+                                <textarea v-model="newCharacter.first_mes" placeholder="例如：你好呀！" class="form-textarea" style="margin-bottom: 10px; height: 60px;"></textarea>
+                                
+                                <!-- 多开场白选择 -->
+                                <div style="margin-bottom: 15px;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                        <p style="font-size: 13px; color: #666; margin: 0;">备用开场白（可选）</p>
+                                        <button @click="newCharacter.alternate_greetings.push('')" class="form-button-sm" style="padding: 6px 12px; height: auto;">+ 添加</button>
+                                    </div>
+                                    <div v-for="(greeting, index) in newCharacter.alternate_greetings" :key="index" style="display: flex; gap: 8px; margin-bottom: 8px;">
+                                        <textarea v-model="newCharacter.alternate_greetings[index]" :placeholder="'开场白 ' + (index + 1)" class="form-textarea" style="margin-bottom: 0; height: 50px; flex: 1;"></textarea>
+                                        <button @click="newCharacter.alternate_greetings.splice(index, 1)" style="width: 40px; height: 50px; background: #fee; color: #c55; border: none; border-radius: 8px; cursor: pointer; flex-shrink: 0;"><i class="ri-delete-bin-line"></i></button>
+                                    </div>
+                                </div>
+                                
+                                <div style="display: flex; align-items: center; justify-content: space-between; background: #f7f7f7; padding: 10px; border-radius: 8px; margin-bottom: 15px;">
+                                    <span style="font-size: 14px; color: #555;">{{ selectedWorldBookEntry ? '已选世界书: ' + selectedWorldBookEntry.name : '未选择世界书' }}</span>
+                                    <button @click="openWorldBookSelector" class="form-button-sm">选择</button>
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                                <button @click="showCharacterCreator = false" style="flex: 1; padding: 12px; background: #f0f0f0; border: none; border-radius: 12px; cursor: pointer;">取消</button>
+                                <button @click="createCharacter" style="flex: 1; padding: 12px; background: #000; color: #fff; border: none; border-radius: 12px; cursor: pointer;">创建角色</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 人设管理弹窗 -->
+                    <div v-if="showPersonaManager" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 30; display: flex; align-items: center; justify-content: center;" @click.self="showPersonaManager = false">
+                        <div style="background: #fff; width: 90%; max-width: 400px; border-radius: 16px; padding: 20px; max-height: 80%; overflow-y: auto;">
+                            <h3 style="margin: 0 0 15px 0; font-size: 16px;">人设管理</h3>
+                            <input v-model="newPersona.name" placeholder="角色姓名 (2-10字符)" style="width: 100%; padding: 12px; border: 1px solid #eee; border-radius: 12px; outline: none; font-size: 14px; box-sizing: border-box; margin-bottom: 10px;">
+                            <textarea v-model="newPersona.personality" placeholder="角色性格描述..." style="width: 100%; height: 100px; padding: 12px; border: 1px solid #eee; border-radius: 12px; resize: none; outline: none; font-size: 14px; box-sizing: border-box; margin-bottom: 15px;"></textarea>
+                            <button @click="savePersona" style="width: 100%; padding: 12px; background: #000; color: #fff; border: none; border-radius: 12px; cursor: pointer; margin-bottom: 20px;">创建人设</button>
+                            <div v-if="personas.length > 0">
+                                <h4 style="margin: 0 0 10px 0; font-size: 14px; color: #666;">已创建的人设</h4>
+                                <div v-for="persona in personas" :key="persona.id" style="display: flex; align-items: center; padding: 12px; background: #fafafa; border-radius: 12px; margin-bottom: 8px;">
+                                    <div style="flex: 1;">
+                                        <div style="font-weight: 600; font-size: 14px; margin-bottom: 4px;">{{ persona.name }}</div>
+                                        <div style="font-size: 12px; color: #666;">{{ persona.personality }}</div>
+                                    </div>
+                                    <i @click="deletePersona(persona.id)" class="ri-delete-bin-line" style="font-size: 20px; color: #999; cursor: pointer;"></i>
+                                </div>
+                            </div>
+                            <button @click="showPersonaManager = false" style="width: 100%; padding: 12px; background: #f0f0f0; border: none; border-radius: 12px; cursor: pointer; margin-top: 15px;">关闭</button>
+                        </div>
+                    </div>
+
+                    <!-- 聊天设置弹窗 -->
+                    <div v-if="showChatSettings" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #fff; z-index: 40; display: flex; flex-direction: column;">
+                        <!-- 顶部栏 -->
+                        <div style="height: 50px; display: flex; align-items: center; padding: 0 15px; border-bottom: 1px solid #eee; flex-shrink: 0;">
+                            <i class="ri-arrow-left-line" @click="showChatSettings = false" style="font-size: 24px; cursor: pointer; margin-right: 15px;"></i>
+                            <span style="font-weight: 600;">聊天设置</span>
+                        </div>
+
+                        <!-- 标签页切换 -->
+                        <div style="display: flex; background: #fafafa; border-bottom: 1px solid #eee; flex-shrink: 0;">
+                            <div @click="chatSettingsTab = 'character'" style="flex: 1; padding: 12px; text-align: center; cursor: pointer; border-bottom: 2px solid;" :style="{ borderColor: chatSettingsTab === 'character' ? '#000' : 'transparent', color: chatSettingsTab === 'character' ? '#000' : '#999', fontWeight: chatSettingsTab === 'character' ? 600 : 400 }">设定</div>
+                            <div @click="chatSettingsTab = 'function'" style="flex: 1; padding: 12px; text-align: center; cursor: pointer; border-bottom: 2px solid;" :style="{ borderColor: chatSettingsTab === 'function' ? '#000' : 'transparent', color: chatSettingsTab === 'function' ? '#000' : '#999', fontWeight: chatSettingsTab === 'function' ? 600 : 400 }">功能</div>
+                            <div @click="chatSettingsTab = 'style'" style="flex: 1; padding: 12px; text-align: center; cursor: pointer; border-bottom: 2px solid;" :style="{ borderColor: chatSettingsTab === 'style' ? '#000' : 'transparent', color: chatSettingsTab === 'style' ? '#000' : '#999', fontWeight: chatSettingsTab === 'style' ? 600 : 400 }">美化</div>
+                        </div>
+
+                        <!-- 内容区域 -->
+                        <div style="flex: 1; overflow-y: auto; padding: 20px;">
+                            <!-- 设定标签页 -->
+                            <div v-if="chatSettingsTab === 'character'">
+                                <div class="form-group">
+                                    <p class="form-group-title">角色信息</p>
+                                    <div class="form-group-content">
+                                        <p class="form-label" style="margin-top: 0;">角色头像</p>
+                                        <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 15px;">
+                                            <div style="width: 60px; height: 60px; border-radius: 50%; background: #f0f0f0;" :style="currentChatSettings.characterAvatar ? { backgroundImage: `url(${currentChatSettings.characterAvatar})`, backgroundSize: 'cover' } : {}"></div>
+                                            <button @click="$refs.fileCharacterAvatar.click()" class="form-button-sm">更换头像</button>
+                                        </div>
+                                        <p class="form-label">备注名</p>
+                                        <input v-model="currentChatSettings.nickname" placeholder="角色备注名" class="form-input">
+                                        <p class="form-label">角色人设</p>
+                                        <textarea v-model="currentChatSettings.personality" placeholder="描述角色的性格特点..." class="form-textarea" rows="4"></textarea>
+                                        <p class="form-label">关联世界书</p>
+                                        <div style="display: flex; align-items: center; justify-content: space-between; background: #f7f7f7; padding: 12px; border-radius: 12px;">
+                                            <span style="font-size: 14px; color: #555;">{{ currentChatSettings.worldBook || '未关联' }}</span>
+                                            <button class="form-button-sm">选择</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <p class="form-group-title">个人信息</p>
+                                    <div class="form-group-content">
+                                        <p class="form-label" style="margin-top: 0;">个人头像</p>
+                                        <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 15px;">
+                                            <div style="width: 60px; height: 60px; border-radius: 50%; background: #f0f0f0;" :style="currentChatSettings.userAvatar ? { backgroundImage: `url(${currentChatSettings.userAvatar})`, backgroundSize: 'cover' } : {}"></div>
+                                            <button class="form-button-sm">更换头像</button>
+                                        </div>
+                                        <p class="form-label">个人名称</p>
+                                        <input v-model="currentChatSettings.userName" placeholder="你的名称" class="form-input">
+                                        <p class="form-label">个人人设</p>
+                                        <textarea v-model="currentChatSettings.userPersonality" placeholder="描述你自己的性格特点..." class="form-textarea" rows="3"></textarea>
+                                        <p class="form-label">应用人设预设</p>
+                                        <select v-model="currentChatSettings.userPreset" class="form-select">
+                                            <option value="">选择预设...</option>
+                                            <option v-for="persona in personas" :key="persona.id" :value="persona.id">{{ persona.name }}</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                
+                                <!-- 设定标签页保存按钮 -->
+                                <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #f0f0f0;">
+                                    <button @click="saveChatSettings" style="width: 100%; padding: 16px; background: #000; color: #fff; border: none; border-radius: 14px; font-size: 15px; font-weight: 600; cursor: pointer;">保存所有更改</button>
+                                </div>
+                            </div>
+
+                            <!-- 功能标签页 -->
+                            <div v-if="chatSettingsTab === 'function'">
+                                <div class="form-group">
+                                    <p class="form-group-title">记忆设置</p>
+                                    <div class="form-group-content">
+                                        <p class="form-label" style="margin-top: 0;">最大记忆轮数</p>
+                                        <div class="range-slider">
+                                            <input type="range" v-model.number="currentChatSettings.maxMemory" min="5" max="100" step="5" class="form-range">
+                                            <span class="range-value">{{ currentChatSettings.maxMemory }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <p class="form-group-title">翻译功能</p>
+                                    <div class="form-group-content">
+                                        <div class="form-switch-group">
+                                            <span>双语聊天模式</span>
+                                            <label class="form-switch">
+                                                <input type="checkbox" v-model="currentChatSettings.bilingualMode">
+                                                <span class="slider round"></span>
+                                            </label>
+                                        </div>
+                                        <p class="form-label">翻译显示样式</p>
+                                        <select v-model="currentChatSettings.translationStyle" class="form-select">
+                                            <option value="inline">内联显示</option>
+                                            <option value="separate">分开显示</option>
+                                            <option value="hover">悬停显示</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <p class="form-group-title">高级功能</p>
+                                    <div class="form-group-content">
+                                        <div class="form-switch-group">
+                                            <span>启用自定义回复条数</span>
+                                            <label class="form-switch">
+                                                <input type="checkbox" v-model="currentChatSettings.enableCustomReplyCount">
+                                                <span class="slider round"></span>
+                                            </label>
+                                        </div>
+                                        <div v-if="currentChatSettings.enableCustomReplyCount" class="form-item-fade-in">
+                                            <p class="form-label">回复条数</p>
+                                            <div class="range-slider">
+                                                <input type="range" v-model.number="currentChatSettings.customReplyCount" min="1" max="10" step="1" class="form-range">
+                                                <span class="range-value">{{ currentChatSettings.customReplyCount }}</span>
+                                            </div>
+                                        </div>
+                                        <div class="form-switch-group">
+                                            <span>角色状态栏</span>
+                                            <label class="form-switch">
+                                                <input type="checkbox" v-model="currentChatSettings.statusBar">
+                                                <span class="slider round"></span>
+                                            </label>
+                                        </div>
+                                        <div class="form-switch-group">
+                                            <span>启用无操作检测</span>
+                                            <label class="form-switch">
+                                                <input type="checkbox" v-model="currentChatSettings.enableIdleDetection">
+                                                <span class="slider round"></span>
+                                            </label>
+                                        </div>
+                                        <div v-if="currentChatSettings.enableIdleDetection" class="form-item-fade-in">
+                                            <p class="form-label">检测时间（秒）</p>
+                                            <div class="range-slider">
+                                                <input type="range" v-model.number="currentChatSettings.idleTime" min="30" max="600" step="30" class="form-range">
+                                                <span class="range-value">{{ currentChatSettings.idleTime }}s</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <p class="form-group-title">数据管理</p>
+                                    <div class="form-group-content">
+                                        <button @click="clearChatHistory" class="form-button-sm danger" style="width: 100%; margin-bottom: 10px;">清空聊天记录</button>
+                                        <button @click="saveChatSettings" style="width: 100%; padding: 12px; background: #000; color: #fff; border: none; border-radius: 12px; cursor: pointer;">保存所有更改</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 美化标签页 -->
+                            <div v-if="chatSettingsTab === 'style'">
+                                <div class="form-group">
+                                    <p class="form-group-title">聊天背景</p>
+                                    <div class="form-group-content">
+                                        <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                                            <button @click="$refs.fileChatBg.click()" class="form-button-sm" style="flex: 1;">选择图片</button>
+                                            <button @click="currentChatSettings.chatBg = ''" class="form-button-sm" style="flex: 1;">清除背景</button>
+                                        </div>
+                                        <div style="width: 100%; height: 120px; border-radius: 12px; background: #f5f5f5; border: 2px dashed #ddd; display: flex; align-items: center; justify-content: center; color: #999; font-size: 14px;" :style="currentChatSettings.chatBg ? { backgroundImage: `url(${currentChatSettings.chatBg})`, backgroundSize: 'cover', backgroundPosition: 'center', border: '2px solid #ddd', color: 'transparent' } : {}">
+                                            {{ currentChatSettings.chatBg ? '' : '点击上方按钮选择背景图片' }}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <p class="form-group-title">主题颜色</p>
+                                    <div class="form-group-content">
+                                        <div class="form-item-row">
+                                            <span>用户气泡颜色</span>
+                                            <div class="color-picker-wrapper">
+                                                <input type="color" v-model="currentChatSettings.userBubbleColor" class="form-color-picker">
+                                                <div style="width: 38px; height: 38px; border-radius: 10px; border: 1px solid #eee;" :style="{ background: currentChatSettings.userBubbleColor }"></div>
+                                            </div>
+                                        </div>
+                                        <div class="form-item-row">
+                                            <span>AI气泡颜色</span>
+                                            <div class="color-picker-wrapper">
+                                                <input type="color" v-model="currentChatSettings.aiBubbleColor" class="form-color-picker">
+                                                <div style="width: 38px; height: 38px; border-radius: 10px; border: 1px solid #eee;" :style="{ background: currentChatSettings.aiBubbleColor }"></div>
+                                            </div>
+                                        </div>
+                                        <div class="form-item-row">
+                                            <span>用户文字颜色</span>
+                                            <div class="color-picker-wrapper">
+                                                <input type="color" v-model="currentChatSettings.userTextColor" class="form-color-picker">
+                                                <div style="width: 38px; height: 38px; border-radius: 10px; border: 1px solid #eee; display: flex; align-items: center; justify-content: center; font-weight: bold;" :style="{ color: currentChatSettings.userTextColor, background: '#fff' }">A</div>
+                                            </div>
+                                        </div>
+                                        <div class="form-item-row">
+                                            <span>AI文字颜色</span>
+                                            <div class="color-picker-wrapper">
+                                                <input type="color" v-model="currentChatSettings.aiTextColor" class="form-color-picker">
+                                                <div style="width: 38px; height: 38px; border-radius: 10px; border: 1px solid #eee; display: flex; align-items: center; justify-content: center; font-weight: bold;" :style="{ color: currentChatSettings.aiTextColor, background: '#fff' }">A</div>
+                                            </div>
+                                        </div>
+                                        
+                                        <!-- 颜色预览示例 -->
+                                        <div style="margin-top: 20px; padding: 15px; background: #fafafa; border-radius: 12px;">
+                                            <p style="font-size: 12px; color: #999; margin: 0 0 12px 0; text-align: center;">预览效果</p>
+                                            <div style="display: flex; flex-direction: column; gap: 10px;">
+                                                <div style="display: flex; justify-content: flex-end;">
+                                                    <div style="max-width: 70%; padding: 10px 15px; border-radius: 18px 18px 4px 18px;" :style="{ background: currentChatSettings.userBubbleColor, color: currentChatSettings.userTextColor }">
+                                                        你好呀！
+                                                    </div>
+                                                </div>
+                                                <div style="display: flex; justify-content: flex-start;">
+                                                    <div style="max-width: 70%; padding: 10px 15px; border-radius: 18px 18px 18px 4px;" :style="{ background: currentChatSettings.aiBubbleColor, color: currentChatSettings.aiTextColor }">
+                                                        很高兴见到你！
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 2. API 设置 -->
+                <div v-if="currentApp === 'api'" class="app-body">
+                    <p class="form-label">API 地址</p>
+                    <input type="text" v-model="apiSettings.baseUrl" placeholder="https://api.openai.com/v1" class="form-input">
+                    <p class="form-label">API Key</p>
+                    <input type="password" v-model="apiSettings.apiKey" placeholder="sk-..." class="form-input">
+                    <p class="form-label">模型</p>
+                    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+                        <select v-model="apiSettings.model" class="form-select" style="flex-grow: 1;"><option v-for="model in models" :value="model.id">{{ model.name }}</option></select>
+                        <button @click="fetchModels" class="form-button-sm">获取列表</button>
+                    </div>
+                    <p class="form-label">回复随机性 (Temperature)</p>
+                    <div class="range-slider">
+                        <input type="range" v-model.number="apiSettings.temperature" min="0" max="2" step="0.1" class="form-range">
+                        <span class="range-value">{{ apiSettings.temperature }}</span>
+                    </div>
+                    <p class="form-label">预设</p>
+                    <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                        <select v-model="selectedPreset" @change="loadPreset" class="form-select" style="flex-grow: 1;"><option value="">选择预设...</option><option v-for="(preset, name) in presets" :value="name">{{ name }}</option></select>
+                        <button @click="deletePreset" class="form-button-sm danger"><i class="ri-delete-bin-line"></i></button>
+                    </div>
+                    <div style="display: flex; gap: 10px;">
+                        <input type="text" v-model="newPresetName" placeholder="输入新预设名称" class="form-input"><button @click="savePreset" class="form-button-sm">保存</button>
+                    </div>
+                </div>
+
+                <!-- 3. 主题设置 -->
+                <div v-if="currentApp === 'theme'" class="app-body">
+                    <div class="form-group">
+                        <p class="form-group-title">外观</p>
+                        <div class="form-group-content">
+                            <div class="form-item-row"><span>壁纸</span><button @click="triggerUpload('wallpaper')" class="form-button-sm">选择本地图片</button></div>
+                            <div style="width: 100%; height: 150px; border-radius: 14px; background-size: cover; background-position: center; border: 2px solid #eee; margin: 10px 0;" :style="{ backgroundImage: `url(${themeSettings.wallpaperUrl})` }"></div>
+                            <div class="form-item-row"><span>显示状态栏</span><label class="form-switch"><input type="checkbox" v-model="themeSettings.showStatusBar"><span class="slider round"></span></label></div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <p class="form-group-title">字体</p>
+                        <div class="form-group-content">
+                            <input type="text" v-model.lazy="themeSettings.fontUrl" placeholder="输入字体 @import URL" class="form-input" style="margin-bottom: 15px;">
+                            <div class="form-item-row"><span>字号</span><div class="range-slider" style="margin-bottom: 0; flex-grow: 1;"><input type="range" v-model.number="themeSettings.fontSize" min="10" max="20" step="0.5" class="form-range"><span class="range-value">{{ themeSettings.fontSize }}px</span></div></div>
+                            <div class="form-item-row" style="align-items: flex-start;"><span>颜色</span><div class="color-picker-wrapper"><input type="color" v-model="themeSettings.fontColor" class="form-color-picker"><div class="font-preview" :style="{ color: themeSettings.fontColor, fontSize: themeSettings.fontSize + 'px' }">Aa</div></div></div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <p class="form-group-title">自定义 App 图标</p>
+                        <div class="form-group-content">
+                            <div class="icon-gallery">
+                                <div v-for="app in apps" :key="app.id" class="gallery-item" @click="triggerUpload('appIcon', app.id)">
+                                    <div class="ag-icon" :class="app.styleClass" :style="app.iconStyle"><i :class="app.icon"></i></div>
+                                    <span class="ag-text">{{ app.name }}</span>
+                                </div>
+                                <div v-for="app in dockApps" :key="app.id" class="gallery-item" @click="triggerUpload('appIcon', app.id)">
+                                    <div class="ag-icon" :style="app.iconStyle"><i :class="app.icon"></i></div>
+                                    <span class="ag-text">{{ app.name }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <p class="form-group-title">高级</p>
+                        <div class="form-group-content">
+                            <p class="form-label" style="margin-top:0;">全局 CSS</p>
+                            <textarea v-model.lazy="themeSettings.globalCss" rows="5" placeholder="可在此处写入自定义 CSS" class="form-textarea"></textarea>
+                            <div class="form-item-row" style="margin-top: 10px;"><span>主题配置</span><div style="display: flex; gap: 10px;"><button @click="exportTheme" class="form-button-sm">导出</button><button @click="triggerUpload('importTheme')" class="form-button-sm">导入</button></div></div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <p class="form-group-title">预设管理</p>
+                        <div class="form-group-content">
+                            <div style="display: flex; gap: 10px; margin-bottom: 10px;"><select v-model="selectedThemePreset" @change="loadThemePreset" class="form-select" style="flex-grow: 1; margin-bottom: 0;"><option value="">选择预设...</option><option v-for="(preset, name) in themePresets" :value="name">{{ name }}</option></select><button @click="deleteThemePreset" class="form-button-sm danger"><i class="ri-delete-bin-line"></i></button></div>
+                            <div style="display: flex; gap: 10px;"><input type="text" v-model="newThemePresetName" placeholder="输入新预设名称" class="form-input" style="margin-bottom: 0;"><button @click="saveThemePreset" class="form-button-sm">保存</button></div>
+                        </div>
+                    </div>
+                    <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #f0f0f0;">
+                        <button @click="saveAllSettings" style="width: 100%; padding: 16px; background: linear-gradient(135deg, #8b8b8b 0%, #6b6b6b 100%); color: white; border: none; border-radius: 14px; font-size: 15px; font-weight: 600; cursor: pointer;">保存所有设置</button>
+                    </div>
+                </div>
+
+                <!-- 4. 通用占位 App -->
+                <div v-if="currentApp.startsWith('placeholder')" class="app-body" style="display:flex; justify-content:center; align-items:center; color:#ccc;">空页面</div>
+
+                <!-- 5. 世界书 App -->
+                <div v-if="currentApp === 'worldbook'" class="app-body">
+                    <div v-if="isWorldBookSelectionMode" style="padding: 10px; background: #fff8e1; border: 1px solid #ffeccc; border-radius: 8px; margin: 0 15px 15px; text-align: center; font-size: 14px; color: #856404;">
+                        请选择一个条目进行关联
+                    </div>
+                    <div style="padding: 0 15px;">
+                        <div v-for="entry in worldBookEntries" :key="entry.id" @click="handleWorldBookEntryClick(entry)" style="padding: 15px; background: #fff; border-radius: 12px; margin-bottom: 10px; cursor: pointer; border: 1px solid #eee;">
+                            <p style="margin: 0; font-weight: 600; color: #333;">{{ entry.name }}</p>
+                            <pre style="white-space: pre-wrap; word-break: break-all; background: #f7f7f7; padding: 10px; border-radius: 8px; font-size: 12px; color: #555; margin-top: 8px; max-height: 100px; overflow-y: auto;">{{ JSON.stringify(entry.content, null, 2) }}</pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- 3. 引入模块化 JS -->
+    <script type="module" src="js/main.js"></script>
+
+</body>
+</html>
